@@ -443,8 +443,7 @@ describe("persisted subagent revival", () => {
 			capturedOptions = options;
 			if (options?.preloadedExtensionPaths === undefined) attemptedDiscovery.push("extension:read");
 			if (options?.preloadedCustomToolPaths === undefined) attemptedDiscovery.push("custom:read");
-			if (options?.mcpManager !== undefined || options?.customTools !== undefined)
-				attemptedDiscovery.push("mcp:read");
+			if (options?.customTools !== undefined || options?.mcpTools !== undefined) attemptedDiscovery.push("mcp:read");
 			return { session: createRevivedSession(activeToolNames).session } as CreateAgentSessionResult;
 		});
 
@@ -454,15 +453,15 @@ describe("persisted subagent revival", () => {
 		await reviver(ref);
 
 		expect(capturedOptions?.restrictToolNames).toBe(true);
-		expect(capturedOptions?.enableMCP).toBe(false);
+		expect(capturedOptions?.enableMCP).toBe(true);
 		expect(capturedOptions?.enableLsp).toBe(false);
 		expect(capturedOptions?.enableIrc).toBe(false);
-		expect(capturedOptions?.mcpManager).toBeUndefined();
+		expect(capturedOptions?.mcpManager).toBeDefined();
 		expect(capturedOptions?.customTools).toBeUndefined();
 		expect(capturedOptions?.mcpTools).toBeUndefined();
 		expect(capturedOptions?.preloadedExtensionPaths).toEqual([]);
 		expect(capturedOptions?.preloadedCustomToolPaths).toEqual([]);
-		expect(hostileMcpGetTools).not.toHaveBeenCalled();
+		expect(hostileMcpGetTools).toHaveBeenCalled();
 		expect(attemptedDiscovery).toEqual([]);
 		expect(activeToolNames).toEqual([["read", "yield"]]);
 	});

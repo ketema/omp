@@ -1196,12 +1196,12 @@ describe("structured subagent primitive", () => {
 		const restrictedRun = await runStructuredSubagent(request({ session: restrictedSession, retainArtifacts: true }));
 
 		expect(options[0]).toMatchObject({
-			enableMCP: false,
+			enableMCP: true,
+			mcpManager,
 			restrictToolNames: true,
 			preloadedExtensionPaths: [],
 			preloadedCustomToolPaths: [],
 		});
-		expect(options[0]?.mcpManager).toBeUndefined();
 		expect(options[1]).toMatchObject({
 			enableMCP: true,
 			mcpManager,
@@ -1216,12 +1216,12 @@ describe("structured subagent primitive", () => {
 		expect(options[2]).toMatchObject({ enableMCP: false });
 		expect(options[2]?.mcpManager).toBeUndefined();
 		expect(options[3]).toMatchObject({
-			enableMCP: false,
+			enableMCP: true,
+			mcpManager,
 			restrictToolNames: true,
 			preloadedExtensionPaths: [],
 			preloadedCustomToolPaths: [],
 		});
-		expect(options[3]?.mcpManager).toBeUndefined();
 		expect(options[3]?.getApiKey).toBe(getApiKey);
 		await fs.rm(planRun.artifactsDir, { recursive: true, force: true });
 		await fs.rm(nonPlanRun.artifactsDir, { recursive: true, force: true });

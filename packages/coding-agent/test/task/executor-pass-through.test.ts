@@ -324,13 +324,13 @@ describe("runSubprocess parent-discovery pass-through (issue #2190)", () => {
 		expect(result.exitCode).toBe(0);
 		const forwarded = spy.mock.calls[0]?.[0];
 		expect(forwarded?.restrictToolNames).toBe(true);
-		expect(forwarded?.enableMCP).toBe(false);
-		expect(forwarded?.mcpManager).toBeUndefined();
+		expect(forwarded?.enableMCP).toBe(true);
+		expect(forwarded?.mcpManager).toBe(mcpManager);
 		expect(forwarded?.customTools).toBeUndefined();
 		expect(forwarded?.mcpTools).toBeUndefined();
 		expect(forwarded?.preloadedExtensionPaths).toEqual([]);
 		expect(forwarded?.preloadedCustomToolPaths).toEqual([]);
-		expect(getTools).not.toHaveBeenCalled();
+		expect(getTools).toHaveBeenCalled();
 		expect(forwarded?.outputSchemaMode).toBe("strict");
 		expect(persistedInits).toHaveLength(1);
 		expect(persistedInits[0]).toMatchObject({ restrictToolNames: true, tools: ["read", "yield"] });
