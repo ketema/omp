@@ -1,0 +1,80 @@
+schema_version: '1.0'
+feature_name: universal-agent-mcp-and-path-parity
+manifest_path: requirements/REQUIREMENT_MANIFEST_CHILD_MCP_PATH_PARITY.md
+manifest_hash: sha256:c8970d720d7cdbb6dc0c6dfeec535f818aa39015e2d7dd138d7572a83195dff1
+created: '2026-11-04'
+last_updated: '2026-11-04'
+status: ACTIVE
+slices:
+- id: SLICE-1
+  requirement_ids:
+  - REQ-CMPP-01
+  clauses_in_scope:
+  - POST-CMPP-2
+  - SEQ-CMPP-2
+  - INV-CMPP-1
+  - FORBIDDEN-CMPP-1
+  clauses_deferred: []
+  negative_constraints:
+  - INV-CMPP-01
+  status: PENDING
+  depends_on: []
+  issue: TODO
+  pivot_note: Shippable alone; revived subagents, /tan forks, and cleanse sessions retain toolSession.mcpManager, toolSession.enableMCP=true, active MCP proxy tools, and MCP server instructions, so grandchildren spawned from them inherit MCP tools.
+- id: SLICE-2
+  requirement_ids:
+  - REQ-CMPP-02
+  clauses_in_scope:
+  - POST-CMPP-1
+  - SEQ-CMPP-1
+  - INV-CMPP-2a
+  - INV-CMPP-2b
+  - FORBIDDEN-CMPP-3
+  clauses_deferred: []
+  negative_constraints:
+  - INV-CMPP-01
+  - INV-CMPP-02a
+  - INV-CMPP-02b
+  status: PENDING
+  depends_on: []
+  issue: TODO
+  pivot_note: Shippable alone; AcpAgent.#configureMcpServers binds record.mcpManager per-session onto record.session via AgentSession.setMcpManager without mutating MCPManager.setInstance, so ACP subagents and revived ACP subagents inherit the ACP client's MCP servers while preserving issue #1234.
+- id: SLICE-3
+  requirement_ids:
+  - REQ-CMPP-03
+  clauses_in_scope:
+  - POST-CMPP-3
+  - SEQ-CMPP-3
+  - INV-CMPP-1
+  - INV-CMPP-3
+  - FORBIDDEN-CMPP-1
+  clauses_deferred: []
+  negative_constraints:
+  - INV-CMPP-01
+  - INV-CMPP-03
+  status: PENDING
+  depends_on: []
+  issue: TODO
+  pivot_note: Shippable alone; restricted, plan-mode, eval agent() virtual, seance, commit, compress, security, and generateAgent sessions receive MCP tool access (with read + deviceOnlyWrite=true under xdev when write is not granted).
+- id: SLICE-4
+  requirement_ids:
+  - REQ-CMPP-04
+  - REQ-CMPP-05
+  - REQ-CMPP-06
+  clauses_in_scope:
+  - PRE-CMPP-1
+  - POST-CMPP-4
+  - POST-CMPP-5
+  - SEQ-CMPP-4
+  - ERRORS-CMPP-1
+  - FORBIDDEN-CMPP-2
+  clauses_deferred: []
+  negative_constraints:
+  - INV-CMPP-04
+  status: PENDING
+  depends_on: []
+  issue: TODO
+  pivot_note: Shippable alone; procmgr, MCP stdio, and RlmBootstrap preserve parent process.env.PATH, missing rtk emits a deduplicated loud warning naming rtk and PATH, and RlmBootstrap throws when PATH is unset or empty.
+forgotten_invariants:
+- INV-CMPP-01
+- INV-CMPP-03
