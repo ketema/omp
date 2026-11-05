@@ -219,7 +219,7 @@ export function createPersistedSubagentReviverFactory(
 			const restrictToolNames = restoredSeance !== undefined || init.restrictToolNames === true;
 			// The spawn's result contract: a session persisted without `yield` returned its final message.
 			const structured = revivedToolNames.includes("yield");
-			const mcpManager = restrictToolNames ? undefined : MCPManager.instance();
+			const mcpManager = ctx.session.mcpManager ?? MCPManager.instance();
 			// Subscribe before minting proxies so a manager change during startup is replayed on bind.
 			const mcpFollower = mcpManager ? followMCPTools(mcpManager) : undefined;
 			const mcpProxyTools = mcpManager ? createMCPProxyTools(mcpManager) : [];
@@ -281,16 +281,14 @@ export function createPersistedSubagentReviverFactory(
 					...(restrictToolNames
 						? {
 								enableIrc: false,
-								enableMCP: false,
 								preloadedExtensionPaths: [],
 								preloadedCustomToolPaths: [],
 							}
-						: {
-								enableMCP: !mcpManager,
-								mcpManager,
-								mcpTools: mcpProxyTools.length > 0 ? mcpProxyTools : undefined,
-							}),
+						: {}),
 					...seanceOptions,
+					enableMCP: Boolean(mcpManager),
+					mcpManager,
+					mcpTools: mcpProxyTools.length > 0 ? mcpProxyTools : undefined,
 				}));
 			} catch (error) {
 				mcpFollower?.dispose();
@@ -300,9 +298,11 @@ export function createPersistedSubagentReviverFactory(
 			// Clamp the active set to the persisted list: createAgentSession's
 			// `alwaysInclude` can re-add non-defaultInactive extension/custom tools
 			// the original run didn't carry. Unknown/missing names are ignored.
-			await session.setActiveToolsByName(
-				restoredSeance ? revivedToolNames : [...revivedToolNames, ...session.getMountedXdevToolNames()],
-			);
+			await session.setActiveToolsByName([
+				...revivedToolNames,
+				...mcpProxyTools.map(tool => tool.name),
+				...session.getMountedXdevToolNames(),
+			]);
 			// The yield tool's schema carries the last batch's items; the replayed prefix must match it.
 			if (init.workPoolYieldItems) await session.setWorkPoolYieldItems(init.workPoolYieldItems);
 			// Wire the extension runtime exactly as the live executor does. Without

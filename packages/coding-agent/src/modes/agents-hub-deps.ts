@@ -19,7 +19,9 @@ import {
 import type { Settings } from "../config/settings";
 import agentCreationArchitectPrompt from "../prompts/system/agent-creation-architect.md" with { type: "text" };
 import agentCreationUserPrompt from "../prompts/system/agent-creation-user.md" with { type: "text" };
+import { MCPManager } from "../mcp/manager";
 import { createAgentSession } from "../sdk";
+import { createMCPProxyTools } from "../task/executor";
 import { refreshAgentDiscovery } from "../task";
 import { discoverAgents } from "../task/discovery";
 import { resolveAgentPrewalkDefault } from "../task/prewalk";
@@ -157,7 +159,9 @@ export function createAgentsHubDeps(
 				systemPrompt: [prompt.render(agentCreationArchitectPrompt, {})],
 				hasUI: false,
 				enableLsp: false,
-				enableMCP: false,
+				enableMCP: Boolean(MCPManager.instance()),
+				mcpManager: MCPManager.instance(),
+				mcpTools: MCPManager.instance() ? createMCPProxyTools(MCPManager.instance()!) : undefined,
 				disableExtensionDiscovery: true,
 				toolNames: ["__none__"],
 				customTools: [],

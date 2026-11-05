@@ -7,9 +7,7 @@ export function seanceIsolationOptions(cwd: string) {
 	return {
 		disableExtensionDiscovery: true,
 		restrictToolNames: true,
-		enableMCP: false,
-		mcpManager: undefined,
-		mcpTools: [],
+		enableMCP: true,
 		enableIrc: false,
 		enableLsp: false,
 		spawns: "",

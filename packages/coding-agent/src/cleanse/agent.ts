@@ -5,6 +5,7 @@ import { Settings } from "../config/settings";
 import { IrcBus } from "../irc/bus";
 import { setSharedLspEnabled } from "../lsp/client";
 import { cfgLspShared } from "../lsp/settings";
+import { MCPManager } from "../mcp/manager";
 import { MAIN_AGENT_ID } from "../registry/agent-registry";
 import { discoverAuthStorage } from "../sdk";
 import { SessionManager } from "../session/session-manager";
@@ -109,7 +110,8 @@ export async function createCleanseAgentRuntime(options: {
 		suppressSpawnAdvisory: true,
 		enableLsp: true,
 		enableIrc: true,
-		enableMCP: false,
+		enableMCP: true,
+		mcpManager: MCPManager.instance(),
 		eventBus,
 		getSessionFile: () => sessionFile,
 		getSessionId: () => sessionManager.getSessionId(),

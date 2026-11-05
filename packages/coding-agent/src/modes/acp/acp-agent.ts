@@ -3065,6 +3065,7 @@ export class AcpAgent implements Agent {
 		record.mcpRefreshChain = undefined;
 		if (servers.length === 0) {
 			record.mcpManager = undefined;
+			record.session.setMcpManager(undefined);
 			await record.session.refreshMCPTools([]);
 			return;
 		}
@@ -3120,6 +3121,7 @@ export class AcpAgent implements Agent {
 		// reconnect hook retries with the fresh credential. The client is told
 		// through a chunk instead of the session refusing to load.
 		record.mcpManager = manager;
+		record.session.setMcpManager(manager);
 		await enqueueMcpToolsRefresh();
 		// The failure chunk is queued, not sent: `#configureMcpServers` runs
 		// inside `#registerPreparedSession`, before the newSession/loadSession
@@ -3199,6 +3201,7 @@ export class AcpAgent implements Agent {
 			}
 			record.mcpManager = undefined;
 		}
+		record.session.setMcpManager(undefined);
 		try {
 			await record.session.dispose({ reason });
 		} catch (error) {

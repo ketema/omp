@@ -12,7 +12,9 @@ import securityReviewerPrompt from "../prompts/agents/security-reviewer.md" with
 import securityCoordinatorPrompt from "../prompts/security/scan-coordinator.md" with { type: "text" };
 import securityRequestPrompt from "../prompts/security/scan-request.md" with { type: "text" };
 import securityPublishDescription from "../prompts/tools/security-publish.md" with { type: "text" };
+import { MCPManager } from "../mcp/manager";
 import { createAgentSession } from "../sdk";
+import { createMCPProxyTools } from "../task/executor";
 import type { AgentSession } from "../session/agent-session";
 import type { AuthStorage } from "../session/auth-storage";
 import { SessionManager } from "../session/session-manager";
@@ -263,7 +265,9 @@ async function createDefaultSecuritySession(input: SecurityScanSessionFactoryInp
 		spawns: "security-reviewer",
 		appendSystemPrompt: securityCoordinatorPrompt.trim(),
 		disableExtensionDiscovery: true,
-		enableMCP: false,
+		enableMCP: Boolean(MCPManager.instance()),
+		mcpManager: MCPManager.instance(),
+		mcpTools: MCPManager.instance() ? createMCPProxyTools(MCPManager.instance()!) : undefined,
 		enableIrc: false,
 		enableLsp: true,
 		lspReadOnly: true,

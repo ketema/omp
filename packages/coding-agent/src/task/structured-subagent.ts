@@ -706,7 +706,7 @@ function buildExecutorOptions(
 	const { skills, autoloadSkills } = resolveAutoloadSkills(session, policy.agent);
 	const localProtocolOptions = sessionLocalProtocolOptions(session);
 	const restrictToolNames = preparedSession !== undefined || policy.planMode || session.restrictToolNames === true;
-	const enableMCP = !restrictToolNames && (session.enableMCP ?? true);
+	const enableMCP = session.enableMCP ?? true;
 	return {
 		cwd: session.cwd,
 		costGate: session.costGate,

@@ -4,6 +4,7 @@
  * Runs each subagent on the main thread and forwards AgentEvents for progress tracking.
  */
 
+import * as fsSync from "node:fs";
 import * as fs from "node:fs/promises";
 import path from "node:path";
 import type { AgentEvent, AgentIdentity, AgentMessage, AgentTelemetryConfig } from "@oh-my-pi/pi-agent-core";
@@ -11,6 +12,7 @@ import { AgentBusyError, EventLoopKeepalive, recordHandoff, resolveTelemetry } f
 import type { Api, Model, ServiceTierByFamily, Usage } from "@oh-my-pi/pi-ai";
 import { isCursorExecResolved } from "@oh-my-pi/pi-ai/utils/block-symbols";
 import { isRecord, logger, popLoopPhase, prompt, pushLoopPhase, sanitizeText, untilAborted } from "@oh-my-pi/pi-utils";
+import { getShellConfig, refreshShellConfigCache } from "@oh-my-pi/pi-utils/procmgr";
 import { ASYNC_JOB_MANAGER_SHUTDOWN_REASON, AsyncJobError, AsyncJobManager, type AsyncJobRunResult } from "../async";
 import type { Rule } from "../capability/rule";
 import type { EffectiveExtensionRoots } from "../capability/types";
@@ -52,7 +54,59 @@ import { buildSkillPromptMessage, type Skill } from "../extensibility/skills";
 import type { HindsightSessionState } from "../hindsight/state";
 import type { LocalProtocolOptions } from "../internal-urls";
 import { IrcBus } from "../irc/bus";
-import type { MCPManager } from "../mcp/manager";
+import { MCPManager } from "../mcp/manager";
+
+const warnedRtkMissingSessions = new Set<string>();
+
+export function verifySubagentPathAndRtk(
+	parentSessionId: string,
+	parentPath: string | undefined = process.env.PATH,
+	childPath?: string | undefined,
+): { rtkResolvedPath: string | null; warningEmitted: boolean } {
+	let effectiveChildPath = childPath;
+	if (effectiveChildPath === undefined) {
+		const cachedShellPath = getShellConfig().env.PATH;
+		if (cachedShellPath !== (parentPath ?? "")) {
+			refreshShellConfigCache();
+			logger.warn("Refreshed stale cached shell PATH to match parent process.env.PATH", {
+				parentSessionId,
+				cachedShellPath,
+				parentPath: parentPath ?? "",
+			});
+		}
+		effectiveChildPath = getShellConfig().env.PATH;
+	}
+	const inspectedPath = effectiveChildPath ?? "";
+	let rtkResolvedPath: string | null = null;
+	for (const dir of inspectedPath.split(path.delimiter)) {
+		if (!dir) continue;
+		const candidate = path.join(dir, process.platform === "win32" ? "rtk.exe" : "rtk");
+		try {
+			fsSync.accessSync(candidate, fsSync.constants.X_OK);
+			const stat = fsSync.statSync(candidate);
+			if (stat.isFile()) {
+				rtkResolvedPath = candidate;
+				break;
+			}
+		} catch {
+			// continue scanning PATH entries
+		}
+	}
+	if (rtkResolvedPath !== null) {
+		return { rtkResolvedPath, warningEmitted: false };
+	}
+	const sessionKey = parentSessionId || "default";
+	if (warnedRtkMissingSessions.has(sessionKey)) {
+		return { rtkResolvedPath: null, warningEmitted: false };
+	}
+	warnedRtkMissingSessions.add(sessionKey);
+	logger.warn("rtk executable not found on subagent PATH", {
+		executable: "rtk",
+		parentSessionId: sessionKey,
+		inspectedPath,
+	});
+	return { rtkResolvedPath: null, warningEmitted: true };
+}
 import type { MnemopiSessionState } from "../mnemopi/state";
 import { initializeExtensions } from "../modes/runtime-init";
 import subagentAsyncPendingTemplate from "../prompts/system/subagent-async-pending.md" with { type: "text" };
@@ -974,54 +1028,57 @@ function getUsageTokens(usage: unknown): number {
  * The proxy only races caller cancellation around source execution.
  */
 export function createMCPProxyTools(mcpManager: MCPManager): CustomTool[] {
-	return mcpManager.getTools().map(tool => {
-		const serverName = tool.mcpServerName ?? "";
-		const mcpToolName = tool.mcpToolName ?? "";
-		return {
-			name: tool.name,
-			label: tool.label ?? tool.name,
-			description: tool.description ?? "",
-			parameters: tool.parameters,
-			strict: tool.strict,
-			mcpServerName: serverName,
-			mcpToolName,
-			execute: async (toolCallId, params, onUpdate, ctx, signal) => {
-				if (signal?.aborted) {
-					throw new ToolAbortError();
-				}
-				// Re-resolve by raw MCP metadata so a reconnect that replaced the
-				// source instance is picked up; the display name alone is not enough.
-				const source = mcpManager
-					.getTools()
-					.find(t => t.mcpServerName === serverName && t.mcpToolName === mcpToolName);
-				if (!source?.execute) {
-					return {
-						content: [{ type: "text" as const, text: `MCP error: tool ${mcpToolName} no longer available` }],
-						details: { serverName, mcpToolName, isError: true },
-					};
-				}
-				try {
-					return await untilAborted(signal, source.execute(toolCallId, params, onUpdate, ctx, signal));
-				} catch (error) {
-					if (error instanceof ToolAbortError) {
-						throw error;
-					}
+	return mcpManager
+		.getTools()
+		.filter(tool => typeof tool.name === "string" && tool.name.startsWith("mcp__"))
+		.map(tool => {
+			const serverName = tool.mcpServerName ?? "";
+			const mcpToolName = tool.mcpToolName ?? "";
+			return {
+				name: tool.name,
+				label: tool.label ?? tool.name,
+				description: tool.description ?? "",
+				parameters: tool.parameters,
+				strict: tool.strict,
+				mcpServerName: serverName,
+				mcpToolName,
+				execute: async (toolCallId, params, onUpdate, ctx, signal) => {
 					if (signal?.aborted) {
 						throw new ToolAbortError();
 					}
-					return {
-						content: [
-							{
-								type: "text" as const,
-								text: `MCP error: ${error instanceof Error ? error.message : String(error)}`,
-							},
-						],
-						details: { serverName, mcpToolName, isError: true },
-					};
-				}
-			},
-		};
-	});
+					// Re-resolve by raw MCP metadata so a reconnect that replaced the
+					// source instance is picked up; the display name alone is not enough.
+					const source = mcpManager
+						.getTools()
+						.find(t => t.mcpServerName === serverName && t.mcpToolName === mcpToolName);
+					if (!source?.execute) {
+						return {
+							content: [{ type: "text" as const, text: `MCP error: tool ${mcpToolName} no longer available` }],
+							details: { serverName, mcpToolName, isError: true },
+						};
+					}
+					try {
+						return await untilAborted(signal, source.execute(toolCallId, params, onUpdate, ctx, signal));
+					} catch (error) {
+						if (error instanceof ToolAbortError) {
+							throw error;
+						}
+						if (signal?.aborted) {
+							throw new ToolAbortError();
+						}
+						return {
+							content: [
+								{
+									type: "text" as const,
+									text: `MCP error: ${error instanceof Error ? error.message : String(error)}`,
+								},
+							],
+							details: { serverName, mcpToolName, isError: true },
+						};
+					}
+				},
+			};
+		});
 }
 
 /** Session surface {@link followMCPTools} drives: the child's MCP rebind plus its teardown hook. */
@@ -1073,10 +1130,13 @@ export function followMCPTools(mcpManager: MCPManager, reservedNames?: ReadonlyS
 		scheduled = true;
 		queueMicrotask(flush);
 	};
-	const unsubscribe = mcpManager.addToolsChangedListener(() => {
-		pending = true;
-		if (session) schedule();
-	});
+	const unsubscribe =
+		typeof mcpManager.addToolsChangedListener === "function"
+			? mcpManager.addToolsChangedListener(() => {
+					pending = true;
+					if (session) schedule();
+				})
+			: () => {};
 	return {
 		bind(next) {
 			session = next;
@@ -4633,9 +4693,9 @@ export async function runSubprocess(options: ExecutorOptions): Promise<SingleRes
 				}
 			}
 
-			const enableMCP = !restrictToolNames && (options.enableMCP ?? true);
-			const mcpManager = enableMCP ? options.mcpManager : undefined;
-
+			const enableMCP = options.enableMCP ?? true;
+			const mcpManager = enableMCP ? (options.mcpManager ?? MCPManager.instance()) : undefined;
+			verifySubagentPathAndRtk(options.parentAgentId ?? options.id, process.env.PATH);
 			// Derive subagent-scoped telemetry from the parent's config so the
 			// child loop's spans nest under the parent's active execute_tool span
 			// (OTEL context propagation handles parent linkage automatically),
@@ -4731,14 +4791,14 @@ export async function runSubprocess(options: ExecutorOptions): Promise<SingleRes
 					enableLsp: lspEnabled,
 					enableIrc: options.enableIrc,
 					skipPythonPreflight,
+					// Seance isolation overrides every inherited field above in one place, except MCP parity.
+					...(preparedSession ? seanceIsolationOptions(effectiveCwd) : {}),
 					enableMCP,
 					mcpManager,
 					// MCP proxies are minted per build as `mcpTools` in buildSubagentSessionOptions.
 					customTools: options.customTools,
 					localProtocolOptions: options.localProtocolOptions,
 					telemetry: subagentTelemetry,
-					// Seance isolation overrides every inherited field above in one place.
-					...(preparedSession ? seanceIsolationOptions(effectiveCwd) : {}),
 				},
 				preparedSession: preparedSession ? { promptSuffix: preparedSession.promptSuffix } : undefined,
 				prompt: {

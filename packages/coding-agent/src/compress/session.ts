@@ -9,7 +9,9 @@ import { getProjectDir } from "@oh-my-pi/pi-utils";
 import { ModelRegistry } from "../config/model-registry";
 import { formatModelString, resolveCliModel } from "../config/model-resolver";
 import { Settings } from "../config/settings";
+import { MCPManager } from "../mcp/manager";
 import { createAgentSession, discoverAuthStorage } from "../sdk";
+import { createMCPProxyTools } from "../task/executor";
 import type { AgentSession } from "../session/agent-session";
 import systemPrompt from "./prompts/system.md" with { type: "text" };
 import type { CompressProtocol } from "./protocol";
@@ -61,7 +63,9 @@ export async function createCompressSession(options: {
 		promptTemplates: [],
 		slashCommands: [],
 		disableExtensionDiscovery: true,
-		enableMCP: false,
+		enableMCP: Boolean(MCPManager.instance()),
+		mcpManager: MCPManager.instance(),
+		mcpTools: MCPManager.instance() ? createMCPProxyTools(MCPManager.instance()!) : undefined,
 		enableIrc: false,
 		enableLsp: false,
 		hasUI: false,

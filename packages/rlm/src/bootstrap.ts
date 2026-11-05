@@ -259,6 +259,10 @@ export async function resolveInterpreter(config: InterpreterConfig, deps: Bootst
 // =============================================================================
 
 export function buildKernelEnv(session: KernelSession, caps: KernelCaps): Record<string, string> {
+	const rawPath = process.env.PATH;
+	if (typeof rawPath !== "string" || rawPath.trim() === "") {
+		throw new RlmBootstrapError("ERRORS-CMPP-1: process.env.PATH must be a non-empty string");
+	}
 	const resolvedHome = process.env.HOME && process.env.HOME.trim() !== "" ? process.env.HOME : homedir();
 	return {
 		RLM_DEPTH: String(session.depth),
@@ -272,7 +276,7 @@ export function buildKernelEnv(session: KernelSession, caps: KernelCaps): Record
 		CCABDD_HARNESS: process.env.CCABDD_HARNESS ?? "omp",
 		CCABDD_STATE_SERVER_PATH: process.env.CCABDD_STATE_SERVER_PATH ?? "",
 		HOME: resolvedHome,
-		PATH: process.env.PATH ?? "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+		PATH: rawPath,
 		RLM_SNAPSHOT_COMPRESSION: process.env.RLM_SNAPSHOT_COMPRESSION ?? "auto",
 	};
 }

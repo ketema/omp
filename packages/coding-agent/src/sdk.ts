@@ -2615,6 +2615,11 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			options.parentTaskPrefix ? { parentPrefix: options.parentTaskPrefix } : undefined,
 		);
 
+		const enableMCP = options.enableMCP ?? !restrictToolNames;
+		let mcpManager: MCPManager | undefined = enableMCP ? options.mcpManager : undefined;
+		toolSession.mcpManager = mcpManager;
+		toolSession.enableMCP = enableMCP;
+
 		// Create built-in tools (already wrapped with meta notice formatting)
 		await logger.time("createAllTools", createTools, toolSession, options.toolNames);
 		const initialBrowserPreludeAvailable = shouldFilterBrowserMCPForPrelude({
@@ -2624,11 +2629,6 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			evalActive: activeToolNames.has("eval"),
 		});
 
-		// Restricted sessions cannot inherit or discover MCP capabilities.
-		const enableMCP = !restrictToolNames && (options.enableMCP ?? true);
-		let mcpManager: MCPManager | undefined = enableMCP ? options.mcpManager : undefined;
-		toolSession.mcpManager = mcpManager;
-		toolSession.enableMCP = enableMCP;
 		const deferMCPDiscoveryForUI = enableMCP && !mcpManager && options.hasUI === true;
 		const customTools: CustomTool[] = [];
 		const initialMcpManagerTools: CustomTool[] = [];
@@ -3602,9 +3602,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				? []
 				: (options.customTools?.filter(tool => !isLegacyBuiltinToolDefinition(tool)) ?? []);
 		const explicitCustomToolNames = new Set(explicitCustomTools.map(tool => tool.name));
-		const sdkMcpTools = restrictToolNames
-			? []
-			: (options.mcpTools ?? []).filter(tool => !explicitCustomToolNames.has(tool.name));
+		const sdkMcpTools = (options.mcpTools ?? []).filter(tool => !explicitCustomToolNames.has(tool.name));
 		initialMcpManagerTools.push(...sdkMcpTools);
 		const sdkCustomTools = [...sdkMcpTools, ...explicitCustomTools];
 		const sdkCustomToolNames = new Set(sdkCustomTools.map(tool => tool.name));
@@ -4280,9 +4278,12 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			explicitlyRequestedToolNames && inheritedMountedNames
 				? new Set(explicitlyRequestedToolNames.filter(name => !inheritedMountedNames.has(name)))
 				: explicitlyRequestedToolNameSet;
+		const hasMcpCapability = toolSession.enableMCP === true && toolSession.mcpManager !== undefined;
 		const xdevReadAvailable =
 			builtInRegistryToolNames.has("read") &&
-			(explicitlyRequestedToolNameSet === undefined || explicitlyRequestedToolNameSet.has("read"));
+			(explicitlyRequestedToolNameSet === undefined ||
+				explicitlyRequestedToolNameSet.has("read") ||
+				hasMcpCapability);
 		const xdevWriteAvailable =
 			builtInRegistryToolNames.has("write") &&
 			(explicitlyRequestedToolNameSet === undefined ||
@@ -4294,9 +4295,10 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		let initialToolNames = [...initialRequestedActiveToolNames];
 
 		// Custom tools and extension-registered tools are always included
-		// unless the effective registry winner is hidden / defaultInactive. Restricted callers own the list.
+		// unless the effective registry winner is hidden / defaultInactive. Restricted callers own the list,
+		// except MCP proxy tools which remain mountable when MCP is enabled.
 		const alwaysInclude: string[] = restrictToolNames
-			? []
+			? sdkMcpTools.map(t => t.name).filter(name => !defaultInactiveToolNames.has(name))
 			: [
 					...sdkCustomTools.map(t => t.name),
 					...registeredTools.map(t => t.definition.name),
@@ -4369,6 +4371,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				mountedNames.length > 0 ||
 				initialToolNames.some(name => toolRegistry.get(name)?.deferrable === true) ||
 				toolSession.getPlanModeState?.()?.enabled === true;
+			if (deviceTransportNeeded && xdevReadAvailable && !initialToolNames.includes("read")) {
+				initialToolNames.push("read");
+			}
 			if (deviceTransportNeeded && xdevWriteAvailable && !initialToolNames.includes("write")) {
 				initialToolNames.push("write");
 			}

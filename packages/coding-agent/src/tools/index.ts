@@ -885,18 +885,23 @@ export async function createTools(session: ToolSession, toolNames?: string[]): P
 	const builtInNames = new Set(tools.map(tool => tool.name));
 	for (const tool of tools) toolRegistry.set(tool.name, tool);
 
-	const xdevRequested = !restrictToolNames && cfgToolsXdev.get(session.settings);
+	const hasMcpCapability = session.enableMCP === true && session.mcpManager !== undefined;
+	const xdevRequested = cfgToolsXdev.get(session.settings) && (!restrictToolNames || hasMcpCapability);
 	// xd:// mounting rides the write tool as its execution transport, so a
-	// session whose explicit tool list grants `read` but omits `write` would
-	// allocate no xd:// state and expose every later-registered MCP/extension
-	// tool top-level with its full schema on every request — the opposite of
-	// the intended restriction, and enough to overflow narrow provider context
-	// windows on MCP-heavy sessions. Grant a device-only `write` instead:
-	// `write xd://<tool>` dispatches mounted devices while filesystem writes
-	// outside the local:// session scratch stay rejected (enforced by WriteTool
-	// via `session.deviceOnlyWrite`). Mounted tools gain no capability: without
-	// mounting, they were already presented — and callable — top-level.
-	if (xdevRequested && isReadOnlyToolSelection(tools.map(tool => tool.name)) && requestedTools !== undefined) {
+	// session whose explicit tool list grants `read` (or MCP tools under xdev)
+	// but omits `write` would allocate no xd:// state and expose every
+	// later-registered MCP/extension tool top-level with its full schema on
+	// every request — the opposite of the intended restriction, and enough to
+	// overflow narrow provider context windows on MCP-heavy sessions. Grant a
+	// device-only `write` instead: `write xd://<tool>` dispatches mounted
+	// devices while filesystem writes outside the local:// session scratch stay
+	// rejected (enforced by WriteTool via `session.deviceOnlyWrite`).
+	if (
+		xdevRequested &&
+		requestedTools !== undefined &&
+		!tools.some(tool => tool.name === "write") &&
+		(isReadOnlyToolSelection(tools.map(tool => tool.name)) || hasMcpCapability)
+	) {
 		session.deviceOnlyWrite = true;
 		const writeTool = await logger.time("createTools:write:xdev-transport", BUILTIN_TOOLS.write, session);
 		if (writeTool) {
@@ -942,7 +947,11 @@ export async function createTools(session: ToolSession, toolNames?: string[]): P
 			builtInNames.add(wrapped.name);
 		}
 	}
-	if (!restrictToolNames && xdevMounted && !tools.some(tool => tool.name === "read")) {
+	if (
+		(!restrictToolNames || hasMcpCapability) &&
+		(xdevMounted || (xdevEnabled && hasMcpCapability)) &&
+		!tools.some(tool => tool.name === "read")
+	) {
 		const readTool = await logger.time("createTools:read", BUILTIN_TOOLS.read, session);
 		if (readTool) {
 			const wrapped = wrapToolWithMetaNotice(readTool);

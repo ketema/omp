@@ -7020,6 +7020,25 @@ export class AgentSession implements SettingsScope {
 		this.#setMcpServerInstructionsSource?.(source);
 	}
 
+	/**
+	 * Binds or clears an externally managed MCPManager (such as ACP
+	 * `session/new.mcpServers`) on this session's ToolSession without mutating
+	 * `MCPManager.setInstance` (POST-CMPP-1, INV-CMPP-2b, FORBIDDEN-CMPP-3).
+	 */
+	setMcpManager(manager: import("../mcp/manager").MCPManager | undefined): void {
+		if (!this.#evalToolSession) return;
+		this.#evalToolSession.mcpManager = manager;
+		this.#evalToolSession.enableMCP = manager !== undefined;
+	}
+
+	get mcpManager(): import("../mcp/manager").MCPManager | undefined {
+		return this.#evalToolSession?.mcpManager;
+	}
+
+	get evalToolSession(): ToolSession | undefined {
+		return this.#evalToolSession;
+	}
+
 	/** Makes turns wait, bounded, for in-flight MCP discovery before building their system prompt. */
 	setPendingMCPDiscovery(discovery: Promise<void>): void {
 		const settled = () => {

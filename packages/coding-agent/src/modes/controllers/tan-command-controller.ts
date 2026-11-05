@@ -98,7 +98,7 @@ export class TanCommandController {
 		const parentExtensionPaths = session.extensionPaths;
 		const parentExtensionRoots = session.effectiveExtensionRoots;
 		const ownerId = session.getAgentId() ?? MAIN_AGENT_ID;
-		const mcpManager = this.ctx.mcpManager;
+		const mcpManager = this.ctx.mcpManager ?? session.mcpManager;
 		const cwd = this.ctx.sessionManager.getCwd();
 		const parentArtifactsDir = this.ctx.sessionManager.getArtifactsDir();
 		// Snapshot the parent session's local:// mapping when dispatching. The
@@ -173,7 +173,8 @@ export class TanCommandController {
 								authStorage: modelRegistry.authStorage,
 								settings,
 								hasUI: false,
-								enableMCP: false,
+								enableMCP: Boolean(mcpManager),
+								mcpManager,
 								mcpTools: mcpManager ? createMCPProxyTools(mcpManager) : undefined,
 								enableLsp,
 								agentId: cloneId,

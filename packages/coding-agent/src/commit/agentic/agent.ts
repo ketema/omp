@@ -8,7 +8,9 @@ import typesDescriptionPrompt from "../../commit/prompts/types-description.md" w
 import type { ModelRegistry } from "../../config/model-registry";
 import type { Settings } from "../../config/settings";
 import { getMarkdownTheme } from "@oh-my-pi/pi-tui/theme";
+import { MCPManager } from "../../mcp/manager";
 import { createAgentSession } from "../../sdk";
+import { createMCPProxyTools } from "../../task/executor";
 import type { AgentSessionEvent } from "../../session/agent-session";
 import type { AuthStorage } from "../../session/auth-storage";
 import type { SessionManager } from "../../session/session-manager";
@@ -57,6 +59,7 @@ export async function runCommitAgentSession(input: CommitAgentInput): Promise<Co
 		enableAnalyzeFiles: true,
 	});
 
+	const mcpManager = MCPManager.instance();
 	const { session } = await createAgentSession({
 		cwd: input.cwd,
 		sessionManager: input.sessionManager,
@@ -69,8 +72,9 @@ export async function runCommitAgentSession(input: CommitAgentInput): Promise<Co
 		systemPrompt: [systemPrompt],
 		customTools: tools,
 		enableLsp: false,
-		enableMCP: false,
-		hasUI: false,
+		enableMCP: Boolean(mcpManager),
+		mcpManager,
+		mcpTools: mcpManager ? createMCPProxyTools(mcpManager) : undefined,
 		spawns,
 		toolNames: tools.map(tool => tool.name),
 		restrictToolNames: true,
