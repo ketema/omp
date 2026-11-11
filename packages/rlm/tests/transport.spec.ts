@@ -758,14 +758,6 @@ p.wait()`)
       expect(next.result, "POST-TRANS-3 violation: earlier namespace value must survive").toContain("2719")
       expect(transport.alive(), "POST-TRANS-3 violation: runner must stay alive").toBe(true)
     } finally {
-      if (fs.existsSync(markerFile)) {
-        const pid = Number(fs.readFileSync(markerFile, "utf8"))
-        if (Number.isSafeInteger(pid) && pid > 0) {
-          try { process.kill(pid, "SIGTERM") } catch (error) {
-            if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error
-          }
-        }
-      }
       await transport.dispose()
     }
   }, 60_000)
@@ -799,14 +791,6 @@ p.wait()`)
       }
       expect(childExists, `child cleanup FAILED: POST-TRANS-7 violation\nEXPECTED: owned PID ${pid} terminated and reaped before done\nACTUAL: PID still exists\nGUIDANCE: settle the interrupted cell only after its child is gone`).toBe(false)
     } finally {
-      if (fs.existsSync(markerFile)) {
-        const pid = Number(fs.readFileSync(markerFile, "utf8"))
-        if (Number.isSafeInteger(pid) && pid > 0) {
-          try { process.kill(pid, "SIGTERM") } catch (error) {
-            if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error
-          }
-        }
-      }
       await transport.dispose()
     }
   }, 60_000)
@@ -845,16 +829,16 @@ current_child.wait()`)
       }
       expect(priorAlive, `FORBIDDEN-TRANS-3 violation: earlier cell PID ${priorPid} must remain alive`).toBe(true)
     } finally {
-      for (const markerFile of [priorFile, currentFile]) {
-        if (!fs.existsSync(markerFile)) continue
-        const pid = Number(fs.readFileSync(markerFile, "utf8"))
-        if (Number.isSafeInteger(pid) && pid > 0) {
-          try { process.kill(pid, "SIGTERM") } catch (error) {
-            if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error
-          }
+      try {
+        // Use the original Popen handle; a reaped PID can be reassigned.
+        if (transport.alive()) {
+          await transport.execute("cleanup-prior", `if prior_child.poll() is None:
+    prior_child.terminate()
+    prior_child.wait(timeout=2)`)
         }
+      } finally {
+        await transport.dispose()
       }
-      await transport.dispose()
     }
   }, 60_000)
 
@@ -888,15 +872,15 @@ p.wait()`)
       expect(result.traceback, "ERRORS-TRANS-4 violation: failure must identify owned PID").toContain(pid)
       expect(result.traceback, "ERRORS-TRANS-4 violation: failure must identify cleanup operation").toContain("terminate")
     } finally {
-      if (fs.existsSync(markerFile)) {
-        const pid = Number(fs.readFileSync(markerFile, "utf8"))
-        if (Number.isSafeInteger(pid) && pid > 0) {
-          try { process.kill(pid, "SIGTERM") } catch (error) {
-            if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error
-          }
+      try {
+        if (transport.alive()) {
+          await transport.execute("cleanup-fault", `if p.poll() is None:
+    p.kill()
+    p.wait(timeout=2)`)
         }
+      } finally {
+        await transport.dispose()
       }
-      await transport.dispose()
     }
   }, 60_000)
 
