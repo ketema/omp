@@ -22,6 +22,7 @@ slices:
   - POST-TRANS-7
   - POST-KM-4
   - ERRORS-KM-1
+  - ERRORS-TRANS-4
   clauses_deferred: []
   negative_constraints:
   - FORBIDDEN-TRANS-1

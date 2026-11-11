@@ -858,6 +858,48 @@ current_child.wait()`)
     }
   }, 60_000)
 
+  test("ERRORS-TRANS-4 live: failed owned-child cleanup surfaces PID and operation", async () => {
+    // Risk HIGH; a real child is spawned; fault injection changes only this
+    // process handle's terminate boundary to raise the platform's PermissionError.
+    // It does not emulate process creation, wait, or the transport protocol.
+    const artifacts = join(workRoot, "art-child-cleanup-error")
+    fs.mkdirSync(artifacts, { recursive: true })
+    const markerFile = join(artifacts, "child.pid")
+    const transport = createTransport(liveConfig(artifacts))
+    try {
+      await transport.start()
+      const blocked = transport.execute("fault", `import subprocess
+p = subprocess.Popen(["sleep", "30"])
+def deny_termination():
+    raise PermissionError("injected process permission failure")
+p.terminate = deny_termination
+open(${JSON.stringify(markerFile)}, "w").write(str(p.pid))
+p.wait()`)
+      blocked.catch(() => undefined)
+      const deadline = Date.now() + 10_000
+      while (!fs.existsSync(markerFile)) {
+        if (Date.now() > deadline) throw new Error("ERRORS-TRANS-4 violation: child did not start")
+        await Bun.sleep(10)
+      }
+      await transport.interrupt()
+      const result = await blocked
+      const pid = fs.readFileSync(markerFile, "utf8")
+      expect(result.errorEname, "ERRORS-TRANS-4 violation: failed cleanup must report RuntimeError, not clean interruption").toBe("RuntimeError")
+      expect(result.traceback, "ERRORS-TRANS-4 violation: failure must identify owned PID").toContain(pid)
+      expect(result.traceback, "ERRORS-TRANS-4 violation: failure must identify cleanup operation").toContain("terminate")
+    } finally {
+      if (fs.existsSync(markerFile)) {
+        const pid = Number(fs.readFileSync(markerFile, "utf8"))
+        if (Number.isSafeInteger(pid) && pid > 0) {
+          try { process.kill(pid, "SIGTERM") } catch (error) {
+            if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error
+          }
+        }
+      }
+      await transport.dispose()
+    }
+  }, 60_000)
+
   test("POST-TRANS-4 live: snapshot round-trips and a fresh process revives the namespace", async () => {
     // Risk tier: HIGH — the revival round-trip is the completion-promise
     // behavior at the transport level (F-170..F-183).

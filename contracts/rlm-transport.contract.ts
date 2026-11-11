@@ -185,6 +185,7 @@ export const RLM_TRANSPORT_CONTRACT = {
   'ERRORS-TRANS-1': 'A spawn failure raises TransportSpawnError with the underlying cause; the error propagates to the caller (fail fast, CL15).',
   'ERRORS-TRANS-2': 'A missing readiness frame within TRANS_READY_TIMEOUT_MS raises TransportUnresponsiveError carrying the stderr tail bounded to TRANS_STDERR_TAIL_CHARS (F-224).',
   'ERRORS-TRANS-3': 'A malformed or unknown frame raises TransportProtocolError; malformed wire input never degrades silently (CL15-B).',
+  'ERRORS-TRANS-4': 'If an interrupted cell cannot terminate or reap its owned child, its done result carries errorEname RuntimeError and identifies the child PID and failing cleanup operation; it must not report a clean KeyboardInterrupt (REQ-I73-04, REQ-I73-03; verification: test).',
   'FORBIDDEN-TRANS-1': 'The transport and runner are dedicated packages/rlm files; omp eval runner files, kernel registry, and runner semantics are never modified or re-parented (REQ-N-1).',
   'FORBIDDEN-TRANS-2': 'The spawn env carries exactly the provided buildKernelEnv entries; the transport adds no variables of its own (REQ-N-3, F-207 last hop).',
   'FORBIDDEN-TRANS-3': 'An interrupted cell never sends a termination signal to a subprocess from another runner session or a cell that completed earlier (REQ-I73-06; verification: test).',
