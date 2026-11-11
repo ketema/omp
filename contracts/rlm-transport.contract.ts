@@ -178,6 +178,7 @@ export const RLM_TRANSPORT_CONTRACT = {
   'POST-TRANS-4': 'snapshotNames(), writeSnapshot(names, maxBytes), and restoreSnapshot() round-trip the runner-reported names, byte count, and skip reasons; restore returns the revived names in runner order (F-170..F-183 transport surface).',
   'POST-TRANS-5': 'bootstrap() runs the runtime bootstrap cell in the runner and reports a failed bootstrap as an error, never as success (F-190 transport surface).',
   'POST-TRANS-6': 'During an in-flight execute, the transport delivers a host_request frame from the runner to the host bridge and writes the matching host_reply op back to the runner; the exchange suspends the cell without settling the execute, which settles only on the done frame (F-072/F-073 transport surface, REQ-RLM-0022).',
+  'POST-TRANS-7': 'On interruption of a cell waiting for a direct subprocess it started, the runner terminates and reaps that still-running child before emitting the interrupted cell done frame (REQ-I73-03, SEQ-I73-3; verification: test).',
   'INV-TRANS-1': 'Frames carrying an id that is not the active execution id never leak into any execution result or onOutput delivery (POST-KM-3 transport surface).',
   'SEQ-TRANS-1': 'The transport spawns the runner and passes the readiness gate BEFORE delivering any op; ops issued before start() are a contract violation (manifest SEQ-12, IP-9).',
   'SEQ-TRANS-2': 'kill()/dispose() send SIGTERM and escalate to SIGKILL after TRANS_KILL_GRACE_MS when the runner has not exited; the process handle is released exactly once (F-016).',
@@ -186,6 +187,7 @@ export const RLM_TRANSPORT_CONTRACT = {
   'ERRORS-TRANS-3': 'A malformed or unknown frame raises TransportProtocolError; malformed wire input never degrades silently (CL15-B).',
   'FORBIDDEN-TRANS-1': 'The transport and runner are dedicated packages/rlm files; omp eval runner files, kernel registry, and runner semantics are never modified or re-parented (REQ-N-1).',
   'FORBIDDEN-TRANS-2': 'The spawn env carries exactly the provided buildKernelEnv entries; the transport adds no variables of its own (REQ-N-3, F-207 last hop).',
+  'FORBIDDEN-TRANS-3': 'An interrupted cell never sends a termination signal to a subprocess from another runner session or a cell that completed earlier (REQ-I73-06; verification: test).',
 } as const
 
 export type RlmTransportClauseId = keyof typeof RLM_TRANSPORT_CONTRACT

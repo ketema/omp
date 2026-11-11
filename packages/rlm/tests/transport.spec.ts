@@ -770,6 +770,94 @@ p.wait()`)
     }
   }, 60_000)
 
+  test("POST-TRANS-7 live [REGRESSION: #73]: interrupted subprocess child is reaped before done", async () => {
+    // Risk HIGH; no process fake. C1 current clause, C2 an orphan child fails,
+    // C3 cleanup differs from interrupt result, C4 current wait path.
+    const artifacts = join(workRoot, "art-child-reap")
+    fs.mkdirSync(artifacts, { recursive: true })
+    const markerFile = join(artifacts, "child.pid")
+    const transport = createTransport(liveConfig(artifacts))
+    try {
+      await transport.start()
+      const blocked = transport.execute("child", `import subprocess
+p = subprocess.Popen(["sleep", "30"])
+open(${JSON.stringify(markerFile)}, "w").write(str(p.pid))
+p.wait()`)
+      blocked.catch(() => undefined)
+      const deadline = Date.now() + 10_000
+      while (!fs.existsSync(markerFile)) {
+        if (Date.now() > deadline) throw new Error("POST-TRANS-7 violation: child did not start")
+        await Bun.sleep(10)
+      }
+      await transport.interrupt()
+      const result = await blocked
+      expect(result.errorEname, "POST-TRANS-7 violation: interrupted cell must report KeyboardInterrupt").toBe("KeyboardInterrupt")
+      const pid = Number(fs.readFileSync(markerFile, "utf8"))
+      let childExists = false
+      try { process.kill(pid, 0); childExists = true } catch (error) {
+        if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error
+      }
+      expect(childExists, `child cleanup FAILED: POST-TRANS-7 violation\nEXPECTED: owned PID ${pid} terminated and reaped before done\nACTUAL: PID still exists\nGUIDANCE: settle the interrupted cell only after its child is gone`).toBe(false)
+    } finally {
+      if (fs.existsSync(markerFile)) {
+        const pid = Number(fs.readFileSync(markerFile, "utf8"))
+        if (Number.isSafeInteger(pid) && pid > 0) {
+          try { process.kill(pid, "SIGTERM") } catch (error) {
+            if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error
+          }
+        }
+      }
+      await transport.dispose()
+    }
+  }, 60_000)
+
+  test("FORBIDDEN-TRANS-3 live: an interrupted later cell does not terminate a prior cell's subprocess", async () => {
+    // Risk HIGH; live process ownership, no doubles. Previous-cell child is
+    // deliberately detached from the interrupted cell's ownership boundary.
+    const artifacts = join(workRoot, "art-child-isolation")
+    fs.mkdirSync(artifacts, { recursive: true })
+    const priorFile = join(artifacts, "prior.pid")
+    const currentFile = join(artifacts, "current.pid")
+    const transport = createTransport(liveConfig(artifacts))
+    try {
+      await transport.start()
+      const prior = await transport.execute("prior", `import subprocess
+prior_child = subprocess.Popen(["sleep", "30"])
+open(${JSON.stringify(priorFile)}, "w").write(str(prior_child.pid))`)
+      expect(prior.code, "FORBIDDEN-TRANS-3 violation: preceding cell must complete").toBe(0)
+      const blocked = transport.execute("current", `import subprocess
+current_child = subprocess.Popen(["sleep", "30"])
+open(${JSON.stringify(currentFile)}, "w").write(str(current_child.pid))
+current_child.wait()`)
+      blocked.catch(() => undefined)
+      const deadline = Date.now() + 10_000
+      while (!fs.existsSync(currentFile)) {
+        if (Date.now() > deadline) throw new Error("FORBIDDEN-TRANS-3 violation: current child did not start")
+        await Bun.sleep(10)
+      }
+      await transport.interrupt()
+      const result = await blocked
+      expect(result.errorEname, "FORBIDDEN-TRANS-3 violation: interrupted cell must settle").toBe("KeyboardInterrupt")
+      const priorPid = Number(fs.readFileSync(priorFile, "utf8"))
+      let priorAlive = false
+      try { process.kill(priorPid, 0); priorAlive = true } catch (error) {
+        if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error
+      }
+      expect(priorAlive, `FORBIDDEN-TRANS-3 violation: earlier cell PID ${priorPid} must remain alive`).toBe(true)
+    } finally {
+      for (const markerFile of [priorFile, currentFile]) {
+        if (!fs.existsSync(markerFile)) continue
+        const pid = Number(fs.readFileSync(markerFile, "utf8"))
+        if (Number.isSafeInteger(pid) && pid > 0) {
+          try { process.kill(pid, "SIGTERM") } catch (error) {
+            if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error
+          }
+        }
+      }
+      await transport.dispose()
+    }
+  }, 60_000)
+
   test("POST-TRANS-4 live: snapshot round-trips and a fresh process revives the namespace", async () => {
     // Risk tier: HIGH — the revival round-trip is the completion-promise
     // behavior at the transport level (F-170..F-183).

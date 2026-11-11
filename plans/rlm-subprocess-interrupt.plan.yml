@@ -19,11 +19,13 @@ slices:
   - REQ-I73-09
   clauses_in_scope:
   - POST-TRANS-3
+  - POST-TRANS-7
   - POST-KM-4
   - ERRORS-KM-1
   clauses_deferred: []
   negative_constraints:
   - FORBIDDEN-TRANS-1
+  - FORBIDDEN-TRANS-3
   status: PENDING
   depends_on: []
   issue: ketema/omp#73
