@@ -53,8 +53,11 @@ class CellExecutionError(RlmRunnerError):
 
 
 def _sigint_handler(signum, frame):
-    """Handle SIGINT by setting interrupt event without terminating process."""
+    """Interrupt an active cell without terminating the persistent runner."""
     _interrupt_event.set()
+    if _active_cell_id is not None:
+        # POST-TRANS-3: an event alone cannot interrupt a blocking subprocess wait.
+        raise KeyboardInterrupt
 
 
 def _emit(frame: dict) -> None:
