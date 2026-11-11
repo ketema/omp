@@ -722,6 +722,54 @@ time.sleep(30)`,
     }
   }, 60_000)
 
+  test("POST-TRANS-3 live [REGRESSION: #73]: subprocess wait interrupt retains namespace and accepts next cell", async () => {
+    // Risk HIGH; real runner + real child, not a scripted transport. Existing
+    // sleep-based interrupt test cannot expose a blocking subprocess wait.
+    // C1: POST-TRANS-3; C2: old runner stays busy; C3: distinct blocking-wait
+    // class; C4: current production subprocess execution path.
+    const artifacts = join(workRoot, "art-intr-child")
+    fs.mkdirSync(artifacts, { recursive: true })
+    const transport = createTransport(liveConfig(artifacts))
+    const markerFile = join(artifacts, "child.pid")
+    try {
+      await transport.start()
+      const seed = await transport.execute("seed", "retained_before_interrupt = 2718")
+      expect(seed.code).toBe(0)
+      const blocked = transport.execute("blocked", `import subprocess
+p = subprocess.Popen(["sleep", "30"])
+open(${JSON.stringify(markerFile)}, "w").write(str(p.pid))
+p.wait()`)
+      blocked.catch(() => undefined)
+      const deadline = Date.now() + 10_000
+      while (!fs.existsSync(markerFile)) {
+        if (Date.now() > deadline) throw new Error("POST-TRANS-3 violation: blocking cell did not start")
+        await Bun.sleep(10)
+      }
+      await transport.interrupt()
+      const outcome = await Promise.race([
+        blocked.then(result => ({ kind: "settled" as const, result })),
+        Bun.sleep(3_000).then(() => ({ kind: "still-busy" as const })),
+      ])
+      expect(outcome.kind, `subprocess wait interrupt FAILED: POST-TRANS-3 violation\nEXPECTED: interrupted cell settles without killing runner\nACTUAL: ${outcome.kind}\nGUIDANCE: finish the interrupted cell while retaining its namespace`).toBe("settled")
+      if (outcome.kind !== "settled") throw new Error("POST-TRANS-3 violation: subprocess wait remains busy after interrupt")
+      expect(outcome.result.errorEname, "POST-TRANS-3 violation: interrupted cell must report KeyboardInterrupt").toBe("KeyboardInterrupt")
+      const next = await transport.execute("next", "retained_before_interrupt + 1")
+      expect(next.code, "POST-TRANS-3 violation: next cell must succeed").toBe(0)
+      expect(next.result, "POST-TRANS-3 violation: earlier namespace value must survive").toContain("2719")
+      expect(transport.alive(), "POST-TRANS-3 violation: runner must stay alive").toBe(true)
+    } finally {
+      if (fs.existsSync(markerFile)) {
+        const pid = Number(fs.readFileSync(markerFile, "utf8"))
+        if (Number.isSafeInteger(pid) && pid > 0) {
+          try { process.kill(pid, "SIGTERM") } catch (error) {
+            if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error
+          }
+        }
+      }
+      await transport.dispose()
+    }
+  }, 60_000)
+
   test("POST-TRANS-4 live: snapshot round-trips and a fresh process revives the namespace", async () => {
     // Risk tier: HIGH — the revival round-trip is the completion-promise
     // behavior at the transport level (F-170..F-183).

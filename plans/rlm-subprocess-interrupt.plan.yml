@@ -1,0 +1,32 @@
+schema_version: '1.0'
+feature_name: rlm-subprocess-interrupt
+manifest_path: requirements/REQ-2026-RLM-SUBPROCESS-INTERRUPT.md
+manifest_hash: sha256:05ffc14643477811c50e1b8563a4eb36971e23c6c15da88ce67656e1cef0c9f0
+created: '2026-11-11'
+last_updated: '2026-11-11'
+status: ACTIVE
+slices:
+- id: SLICE-1
+  requirement_ids:
+  - REQ-I73-01
+  - REQ-I73-02
+  - REQ-I73-03
+  - REQ-I73-04
+  - REQ-I73-05
+  - REQ-I73-06
+  - REQ-I73-07
+  - REQ-I73-08
+  - REQ-I73-09
+  clauses_in_scope:
+  - POST-TRANS-3
+  - POST-KM-4
+  - ERRORS-KM-1
+  clauses_deferred: []
+  negative_constraints:
+  - FORBIDDEN-TRANS-1
+  status: PENDING
+  depends_on: []
+  issue: ketema/omp#73
+  # Approved by Ketema 2026-11-11: "finish issue 73 then combine with the finished v18.18.7 reconciliation. I approve the slice"
+  pivot_note: 'Single approved slice: real subprocess-wait interrupt, owned child cleanup, namespace retention and next-cell reuse. Keep the existing 30s timeout and busy wait/kill recovery behavior, including the cross-domain INV-TOOL-LIFETIME-1. Implement on isolated branch from main; integrate into reconcile/v18.18.7 only after verifying its current HEAD and worktree ownership; do not push or deploy based solely on the earlier status report.'
+  forgotten_invariants: []
