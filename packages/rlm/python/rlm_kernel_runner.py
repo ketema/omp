@@ -17,6 +17,7 @@ import io
 import json
 import os
 import signal
+import subprocess
 import sys
 import threading
 import time
@@ -129,6 +130,17 @@ def _execute_cell(code: str, exec_id: str) -> dict:
     error_ename = None
     traceback_str = None
     code_val = 0
+    owned_children = []
+    original_popen_init = subprocess.Popen.__init__
+    tracking_popen = False
+
+    def track_popen(child, *args, **kwargs):
+        # POST-TRANS-7 / FORBIDDEN-TRANS-3: scope direct children to this
+        # main-thread cell, not to earlier cells or other runner processes.
+        if _active_cell_id == exec_id and threading.current_thread() is threading.main_thread():
+            owned_children.append(child)
+        original_popen_init(child, *args, **kwargs)
+
 
     try:
         # Re-initialize the interrupt event per-execution (INV-KM-5 /
@@ -144,6 +156,8 @@ def _execute_cell(code: str, exec_id: str) -> dict:
         _emit({"type": "started", "id": exec_id})
 
         shell = _ensure_shell()
+        subprocess.Popen.__init__ = track_popen
+        tracking_popen = True
         if not isinstance(shell, dict):
             with _exec_lock:
                 # Use IPython's run_cell for rich execution
@@ -193,6 +207,34 @@ def _execute_cell(code: str, exec_id: str) -> dict:
         error_ename = type(e).__name__
         traceback_str = traceback.format_exc()
     finally:
+        if tracking_popen:
+            subprocess.Popen.__init__ = original_popen_init
+        _active_cell_id = None
+        if _interrupt_event.is_set():
+            for child in owned_children:
+                if not isinstance(getattr(child, "pid", None), int):
+                    continue
+                operation = "poll"
+                try:
+                    if child.poll() is None:
+                        operation = "terminate"
+                        child.terminate()
+                        operation = "wait"
+                        try:
+                            child.wait(timeout=1)
+                        except subprocess.TimeoutExpired:
+                            operation = "kill"
+                            child.kill()
+                            operation = "wait after kill"
+                            child.wait(timeout=1)
+                except Exception as exc:
+                    # ERRORS-TRANS-4: failed cleanup must not masquerade as
+                    # a successful KeyboardInterrupt; identify PID and action.
+                    code_val = 1
+                    result_val = None
+                    error_ename = "RuntimeError"
+                    traceback_str = f"Owned child PID {child.pid} cleanup operation {operation} failed: {exc}"
+                    break
         sys.stdout = old_stdout
         sys.stderr = old_stderr
         _active_cell_id = None
