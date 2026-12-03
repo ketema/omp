@@ -221,8 +221,24 @@ function trackPromise<T>(promise: Promise<T>): TrackedPromise<T> {
  * Sorting after every mutation makes the array bytes independent of connection
  * sequence.
  */
-export function sortMCPToolsByName<T extends { name: string }>(tools: T[]): T[] {
-	tools.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+export function sortMCPToolsByName<T extends { name: string; mcpServerName?: string }>(
+	tools: T[],
+	serverOrder?: ReadonlyMap<string, number>,
+): T[] {
+	tools.sort((a, b) => {
+		if (serverOrder && serverOrder.size > 0) {
+			const rankA =
+				a.mcpServerName !== undefined
+					? (serverOrder.get(a.mcpServerName) ?? Number.POSITIVE_INFINITY)
+					: Number.POSITIVE_INFINITY;
+			const rankB =
+				b.mcpServerName !== undefined
+					? (serverOrder.get(b.mcpServerName) ?? Number.POSITIVE_INFINITY)
+					: Number.POSITIVE_INFINITY;
+			if (rankA !== rankB) return rankA - rankB;
+		}
+		return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+	});
 	return tools;
 }
 
@@ -440,6 +456,8 @@ export class MCPManager implements MCPManagerApi {
 	#pendingReconnections = new Map<string, Promise<MCPServerConnection | null>>();
 	/** Preserved configs for reconnection after connection loss. */
 	#serverConfigs = new Map<string, MCPServerConfig>();
+	/** Configured server key order from mcp.json (first-seen index) for cache-stable tool ordering. */
+	#serverOrder = new Map<string, number>();
 	#discoverOptions: MCPDiscoverOptions | undefined;
 	#browserFilterMutationTail: Promise<void> = Promise.resolve();
 	/** Settles when the latest {@link MCPManager.discoverAndConnect} call does; reconciles wait on it. */
@@ -917,6 +935,11 @@ export class MCPManager implements MCPManagerApi {
 		onStatus?: (event: McpConnectionStatusEvent) => void,
 		startupTimeoutMs?: number,
 	): Promise<MCPLoadResult> {
+		for (const serverName of Object.keys(configs)) {
+			if (!this.#serverOrder.has(serverName)) {
+				this.#serverOrder.set(serverName, this.#serverOrder.size);
+			}
+		}
 		const notify = (event: McpConnectionStatusEvent) => {
 			onStatus?.(event);
 			this.#emitConnectionStatus(event);
@@ -1196,7 +1219,7 @@ export class MCPManager implements MCPManagerApi {
 		this.#tools.push(...tools);
 		// Stable sort by name so reconnect order does not perturb the array.
 		// See `sortMCPToolsByName` for the cache-stability rationale.
-		sortMCPToolsByName(this.#tools);
+		sortMCPToolsByName(this.#tools, this.#serverOrder);
 		const scoped = this.#scopedTools.get(name);
 		if (scoped) {
 			const present = new Set(tools.map(tool => tool.mcpToolName));
