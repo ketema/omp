@@ -1,0 +1,3 @@
+# Homebrew rustc ignores rust-toolchain.toml. mise applies this pin only here.
+[tools]
+rust = "nightly-2026-08-08"
