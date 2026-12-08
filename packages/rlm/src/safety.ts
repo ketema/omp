@@ -21,11 +21,15 @@
 export const SAFE_ALLOWED_CREDENTIAL_KEYS: readonly string[] = ["SERPER_API_KEY"] as const;
 
 /** F-207/F-206: The env keys passed through to kernel (session identity,
- *  CCABDD harness & runtime configuration, plus config caps delivered by SEQ-BOOT-2). */
+ *  CCABDD harness & runtime configuration, config caps delivered by SEQ-BOOT-2,
+ *  and the safe shell allowlist: PATH, HOME, SHELL, USER, LOGNAME, TMPDIR, LANG, LC_ALL, TERM). */
 export const SAFE_SESSION_ENV_KEYS: readonly string[] = [
 	"RLM_DEPTH",
 	"RLM_MAX_DEPTH",
 	"RLM_SESSION_DIR",
+	"RLM_HARNESS_DIR",
+	"RLM_GLOBAL_HARNESS_DIR",
+	"RLM_AGENT_DIR",
 	"RLM_HARNESS_STATE_DIR",
 	"RLM_GLOBAL_HARNESS_STATE_DIR",
 	"OMP_RLM_AGENT_DIR",
@@ -35,6 +39,13 @@ export const SAFE_SESSION_ENV_KEYS: readonly string[] = [
 	"CCABDD_STATE_SERVER_PATH",
 	"HOME",
 	"PATH",
+	"SHELL",
+	"USER",
+	"LOGNAME",
+	"TMPDIR",
+	"LANG",
+	"LC_ALL",
+	"TERM",
 	"RLM_SNAPSHOT_COMPRESSION",
 ] as const;
 

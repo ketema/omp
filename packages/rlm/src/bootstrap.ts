@@ -35,6 +35,18 @@ export const EXTRAS_PACKAGES: readonly string[] = [
 export const LOCK_STALE_MS = 30_000;
 export const LOCK_RETRY_MS = 100;
 export const RUNTIME_IDENTITY_KIND = "sha256";
+export const FALLBACK_POSIX_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+export const SAFE_SHELL_ENV_KEYS = [
+	"PATH",
+	"HOME",
+	"SHELL",
+	"USER",
+	"LOGNAME",
+	"TMPDIR",
+	"LANG",
+	"LC_ALL",
+	"TERM",
+] as const;
 
 const MANIFEST_FILE = ".bootstrap-version";
 const LOCK_FILE = ".bootstrap.lock";
@@ -101,6 +113,16 @@ export class UvMissingError extends RlmBootstrapError {
 	constructor() {
 		super("uv is required to set up the Python kernel");
 		this.name = "UvMissingError";
+	}
+}
+
+export class KernelEnvironmentError extends Error {
+	readonly clauseId: string;
+
+	constructor(message: string, clauseId: string) {
+		super(`${clauseId}: ${message}`);
+		this.name = "KernelEnvironmentError";
+		this.clauseId = clauseId;
 	}
 }
 
@@ -255,26 +277,106 @@ export async function resolveInterpreter(config: InterpreterConfig, deps: Bootst
 }
 
 // =============================================================================
-// INV-BOOT-2 — bounded kernel env (exact set, cross-validated by SAFE-V1)
+// Kernel environment parity (POST-ENV-01..03, INV-ENV-01/02, PRE-ENV-01)
 // =============================================================================
 
-export function buildKernelEnv(session: KernelSession, caps: KernelCaps): Record<string, string> {
-	const resolvedHome = process.env.HOME && process.env.HOME.trim() !== "" ? process.env.HOME : homedir();
+export function buildKernelEnv(
+	session: KernelSession,
+	caps: KernelCaps,
+	hostEnv: Readonly<Record<string, string | undefined>> = process.env,
+): Record<string, string> {
+	// PRE-ENV-01 / ERRORS-ENV-01: reject erased-type inputs at the boundary.
+	if (session === null || typeof session !== "object") {
+		throw new KernelEnvironmentError("session must be a valid object", "PRE-ENV-01");
+	}
+	if (caps === null || typeof caps !== "object") {
+		throw new KernelEnvironmentError("caps must be a valid object", "PRE-ENV-01");
+	}
+
+	// POST-ENV-01: only the safe shell allowlist is inherited from the host.
+	const inherited: Record<string, string> = {};
+	for (const key of SAFE_SHELL_ENV_KEYS) {
+		const value = hostEnv[key];
+		if (value !== undefined) inherited[key] = value;
+	}
+
+	// POST-ENV-02 / INV-ENV-01: the kernel always receives a usable PATH and HOME.
+	if (inherited.PATH === undefined || inherited.PATH.trim() === "") {
+		inherited.PATH = FALLBACK_POSIX_PATH;
+	}
+	if (inherited.HOME === undefined || inherited.HOME.trim() === "") {
+		inherited.HOME = homedir();
+	}
+
+	// POST-ENV-03 / INV-ENV-02: internal variables take strict precedence.
 	return {
+		...inherited,
 		RLM_DEPTH: String(session.depth),
 		RLM_MAX_DEPTH: String(session.maxDepth),
 		RLM_SESSION_DIR: session.sessionDir,
+		RLM_HARNESS_DIR: session.harnessDir,
+		RLM_GLOBAL_HARNESS_DIR: session.globalHarnessDir,
+		RLM_AGENT_DIR: session.agentDir,
 		RLM_HARNESS_STATE_DIR: session.harnessDir,
 		RLM_GLOBAL_HARNESS_STATE_DIR: session.globalHarnessDir,
 		OMP_RLM_AGENT_DIR: session.agentDir,
 		RLM_MAX_OUTPUT_CHARS: String(caps.maxOutputChars),
 		RLM_SNAPSHOT_MAX_BYTES: String(caps.snapshotMaxBytes),
-		CCABDD_HARNESS: process.env.CCABDD_HARNESS ?? "omp",
-		CCABDD_STATE_SERVER_PATH: process.env.CCABDD_STATE_SERVER_PATH ?? "",
-		HOME: resolvedHome,
-		PATH: process.env.PATH ?? "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
-		RLM_SNAPSHOT_COMPRESSION: process.env.RLM_SNAPSHOT_COMPRESSION ?? "auto",
+		CCABDD_HARNESS: hostEnv.CCABDD_HARNESS ?? "omp",
+		CCABDD_STATE_SERVER_PATH: hostEnv.CCABDD_STATE_SERVER_PATH ?? "",
+		RLM_SNAPSHOT_COMPRESSION: hostEnv.RLM_SNAPSHOT_COMPRESSION ?? "auto",
 	};
+}
+
+type KernelTransportFactory<T> = (env: Record<string, string>) => T;
+type KernelSpawnFn = (cmd: string, args: string[], opts: { cwd?: string; env: Record<string, string> }) => unknown;
+
+export interface RlmHostOptions {
+	readonly session: KernelSession;
+	readonly caps: KernelCaps;
+	readonly hostEnv?: Readonly<Record<string, string | undefined>>;
+	readonly spawnFn?: KernelSpawnFn;
+}
+
+export class RlmHost {
+	readonly #session: KernelSession;
+	readonly #caps: KernelCaps;
+	readonly #hostEnv: Readonly<Record<string, string | undefined>>;
+	readonly #spawnFn: KernelSpawnFn | undefined;
+
+	constructor(opts: RlmHostOptions);
+	constructor(session: KernelSession, caps: KernelCaps, hostEnv?: Readonly<Record<string, string | undefined>>);
+	constructor(
+		sessionOrOpts: KernelSession | RlmHostOptions,
+		caps?: KernelCaps,
+		hostEnv: Readonly<Record<string, string | undefined>> = process.env,
+	) {
+		if ("session" in sessionOrOpts) {
+			this.#session = sessionOrOpts.session;
+			this.#caps = sessionOrOpts.caps;
+			this.#hostEnv = sessionOrOpts.hostEnv ?? process.env;
+			this.#spawnFn = sessionOrOpts.spawnFn;
+			return;
+		}
+		if (caps === undefined) {
+			throw new KernelEnvironmentError("caps must be a valid object", "PRE-ENV-01");
+		}
+		this.#session = sessionOrOpts;
+		this.#caps = caps;
+		this.#hostEnv = hostEnv;
+		this.#spawnFn = undefined;
+	}
+
+	// SEQ-ENV-01 / SEQ-ENV-02: build the environment once, before either injection receives it.
+	start<T>(createTransport: KernelTransportFactory<T>): T;
+	start(): undefined;
+	start<T>(createTransport?: KernelTransportFactory<T>): T | undefined {
+		const env = buildKernelEnv(this.#session, this.#caps, this.#hostEnv);
+		if (this.#spawnFn !== undefined) {
+			this.#spawnFn("python", [], { env });
+		}
+		return createTransport?.(env);
+	}
 }
 
 // =============================================================================
