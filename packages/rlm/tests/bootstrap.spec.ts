@@ -759,6 +759,24 @@ test("kernel env is EXACTLY the bounded session+caps set (cross-validated with S
   const { validateKernelEnv, SAFE_SESSION_ENV_KEYS } = await import(
     "../../../contracts/rlm-safety.contract.ts"
   )
+  // A fixed host environment makes the exact-set check deterministic: every allowlisted
+  // host key is set, and two credential keys that must never cross are present.
+  const hostEnv = {
+    PATH: "/usr/bin:/bin",
+    HOME: "/home/tester",
+    SHELL: "/bin/zsh",
+    USER: "tester",
+    LOGNAME: "tester",
+    TMPDIR: "/tmp/tester",
+    LANG: "en_US.UTF-8",
+    LC_ALL: "en_US.UTF-8",
+    TERM: "xterm-256color",
+    CCABDD_HARNESS: "omp",
+    CCABDD_STATE_SERVER_PATH: "/srv/state",
+    RLM_SNAPSHOT_COMPRESSION: "lzma",
+    AWS_SECRET_ACCESS_KEY: "must-not-cross",
+    OPENAI_API_KEY: "must-not-cross",
+  }
   const env = buildKernelEnv(
     {
       depth: 1,
@@ -769,16 +787,30 @@ test("kernel env is EXACTLY the bounded session+caps set (cross-validated with S
       agentDir: "/tmp/agent",
     },
     { maxOutputChars: 65536, snapshotMaxBytes: 268435456 },
+    hostEnv,
   )
   expect(Object.keys(env).sort()).toEqual([...SAFE_SESSION_ENV_KEYS].sort())
   expect(env["RLM_DEPTH"]).toBe("1")
   expect(env["RLM_MAX_DEPTH"]).toBe("2")
   expect(env["RLM_SESSION_DIR"]).toBe("/tmp/sess")
+  expect(env["RLM_HARNESS_DIR"]).toBe("/tmp/sess/harness")
+  expect(env["RLM_GLOBAL_HARNESS_DIR"]).toBe("/tmp/global/harness")
+  expect(env["RLM_AGENT_DIR"]).toBe("/tmp/agent")
   expect(env["RLM_HARNESS_STATE_DIR"]).toBe("/tmp/sess/harness")
   expect(env["RLM_GLOBAL_HARNESS_STATE_DIR"]).toBe("/tmp/global/harness")
   expect(env["OMP_RLM_AGENT_DIR"]).toBe("/tmp/agent")
   expect(env["RLM_MAX_OUTPUT_CHARS"]).toBe("65536")
   expect(env["RLM_SNAPSHOT_MAX_BYTES"]).toBe("268435456")
+  // Safe shell allowlist values arrive unchanged; credentials never cross.
+  expect(env["SHELL"]).toBe("/bin/zsh")
+  expect(env["USER"]).toBe("tester")
+  expect(env["LOGNAME"]).toBe("tester")
+  expect(env["TMPDIR"]).toBe("/tmp/tester")
+  expect(env["LANG"]).toBe("en_US.UTF-8")
+  expect(env["LC_ALL"]).toBe("en_US.UTF-8")
+  expect(env["TERM"]).toBe("xterm-256color")
+  expect(env["AWS_SECRET_ACCESS_KEY"]).toBeUndefined()
+  expect(env["OPENAI_API_KEY"]).toBeUndefined()
   // SAFE-V1 over the bootstrap output: the safety contract accepts it
   expect(() => validateKernelEnv(env, { websearchLoaded: false })).not.toThrow()
 })

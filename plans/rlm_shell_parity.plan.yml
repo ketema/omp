@@ -1,0 +1,28 @@
+schema_version: '1.0'
+feature_name: rlm-shell-parity
+manifest_path: requirements/REQ-2026-RLM-SHELL-PARITY.md
+manifest_hash: sha256:5cd6f8ca1d4e76f92039ddd6ba8886d2133e1b54bf16e24048b5db22eb068b01
+created: '2026-08-22'
+last_updated: '2026-12-08'
+status: ACTIVE
+slices:
+- id: SLICE-1
+  requirement_ids:
+  - REQ-ENV-01
+  clauses_in_scope:
+  - PRE-ENV-01
+  - POST-ENV-01
+  - POST-ENV-02
+  - POST-ENV-03
+  - SEQ-ENV-01
+  - SEQ-ENV-02
+  - ERRORS-ENV-01
+  - INV-BOOT-2
+  clauses_deferred: []
+  negative_constraints:
+  - INV-ENV-01
+  - INV-ENV-02
+  - FORBIDDEN-ENV-01
+  status: RED_COMPLETE
+  issue: ketema/omp#87
+  pivot_note: The Python kernel receives the safe host shell variables with internal RLM variables taking precedence, so IPython resolves system binaries the same way a native shell does.
