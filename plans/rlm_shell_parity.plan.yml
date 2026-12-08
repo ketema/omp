@@ -23,6 +23,6 @@ slices:
   - INV-ENV-01
   - INV-ENV-02
   - FORBIDDEN-ENV-01
-  status: RED_COMPLETE
+  status: GREEN_COMPLETE
   issue: ketema/omp#87
   pivot_note: The Python kernel receives the safe host shell variables with internal RLM variables taking precedence, so IPython resolves system binaries the same way a native shell does.
